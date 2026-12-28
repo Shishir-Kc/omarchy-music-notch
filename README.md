@@ -18,6 +18,14 @@ omarchy plugin add https://github.com/Shishir-Kc/omarchy-music-notch.git --enabl
 
 It needs `parec` (from `libpulse`), `od` and `stdbuf` (from `coreutils`) for the visualizer. A standard Omarchy install should already have them.
 
+## Shortcut
+
+Hovering opens the notch; a key can too. In `~/.config/hypr/bindings.lua`:
+
+```lua
+o.bind("SUPER + ALT + M", "Music notch", "omarchy-shell x64_x86.music-notch toggle")
+```
+
 ## Memory
 
 Private memory added to a running Omarchy shell, on one 1920x1080 screen:

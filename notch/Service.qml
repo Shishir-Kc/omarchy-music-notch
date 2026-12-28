@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
@@ -58,6 +59,22 @@ Item {
   // Left as they were on pause, for the energy to settle.
   property var bars: Array(16).fill(0)
   property bool open: false
+
+  // The screen the shortcut holds the notch open on.
+  property string pinned: ""
+  // Closed by the shortcut under the pointer, so hovering must start over to open it.
+  property bool dismissed: false
+  onPlayerChanged: if (!player) pinned = ""
+
+  ShellIpc {
+    target: "x64_x86.music-notch"
+    function toggle(): void {
+      if (!root.player) return
+      root.dismissed = root.open
+      root.pinned = root.open ? "" : Hyprland.focusedMonitor?.name ?? Quickshell.screens[0].name
+    }
+  }
+
   property bool skipFrame: false
 
   readonly property var spectrum: Model.createSpectrum()
@@ -118,7 +135,7 @@ Item {
       // Only the drop takes the pointer; its flanks and ripples let clicks through.
       mask: Region { item: drop }
 
-      readonly property bool open: hover.hovered || timeline.dragging
+      readonly property bool open: root.pinned === modelData.name || (hover.hovered && !root.dismissed) || timeline.dragging
       onOpenChanged: {
         root.open = open
         if (open) splashing.restart()
@@ -197,7 +214,10 @@ Item {
         width: win.wide(240, 440)
         height: win.deep(6, 128)
 
-        HoverHandler { id: hover }
+        HoverHandler {
+          id: hover
+          onHoveredChanged: root.dismissed = false
+        }
       }
 
       Item {
