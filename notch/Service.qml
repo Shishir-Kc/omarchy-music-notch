@@ -261,7 +261,9 @@ Item {
       property real flick: 0
       NumberAnimation { id: flicking; target: win; property: "flick"; to: 0; duration: Style.duration(1000); easing.type: Easing.OutCubic }
 
+      property int direction: 1
       function skipped(way) {
+        direction = way
         slosh.hit(way * Style.space(15))
         flicking.from = way * 1100
         flicking.restart()
@@ -270,6 +272,34 @@ Item {
       function toggled(plays) {
         bounce.hit(plays ? Style.space(17) : -Style.space(15))
         if (plays) splashing.restart()
+      }
+
+      // The title leaves towards where the skip came from, and the next one follows it in.
+      readonly property string nowPlaying: (root.player?.trackTitle ?? "") + "\n" + (root.player?.trackArtist ?? "")
+      property string shownTitle: ""
+      property string shownArtist: ""
+      property real titleShift: 0
+      property real titleFade: 1
+      onNowPlayingChanged: swapping.restart()
+      SequentialAnimation {
+        id: swapping
+        ParallelAnimation {
+          NumberAnimation { target: win; property: "titleShift"; to: -win.direction * Style.space(16); duration: Style.duration(130); easing.type: Easing.OutCubic }
+          NumberAnimation { target: win; property: "titleFade"; to: 0; duration: Style.duration(130) }
+        }
+        ScriptAction {
+          script: {
+            win.shownTitle = root.player?.trackTitle ?? ""
+            win.shownArtist = root.player?.trackArtist ?? ""
+            win.titleShift = win.direction * Style.space(16)
+            // A track that ends by itself moves on forwards.
+            win.direction = 1
+          }
+        }
+        ParallelAnimation {
+          NumberAnimation { target: win; property: "titleShift"; to: 0; duration: Style.duration(280); easing.type: Easing.OutCubic }
+          NumberAnimation { target: win; property: "titleFade"; to: 1; duration: Style.duration(280) }
+        }
       }
 
       function wide(from, to) { return Style.space(from + (to - from) * spread.value) }
@@ -368,19 +398,19 @@ Item {
             anchors.rightMargin: Style.space(10)
             anchors.verticalCenter: controls.verticalCenter
             spacing: Style.space(2)
-            opacity: titleIn.value
-            transform: Translate { x: (titleIn.value - 1) * Style.space(22) }
+            opacity: titleIn.value * win.titleFade
+            transform: Translate { x: (titleIn.value - 1) * Style.space(22) + win.titleShift }
 
             Label {
               width: parent.width
-              text: root.player?.trackTitle ?? ""
+              text: win.shownTitle
               font.pixelSize: Style.font.title
               font.bold: true
             }
             Label {
               width: parent.width
               visible: text !== ""
-              text: root.player?.trackArtist ?? ""
+              text: win.shownArtist
               color: root.glow
               font.pixelSize: Style.font.bodySmall
             }
