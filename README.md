@@ -20,13 +20,20 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 omarchy plugin add https://github.com/Shishir-Kc/omarchy-music-notch.git --enable
 ```
 
+## Update
+
+```bash
+omarchy plugin update x64_x86.music-notch
+omarchy restart shell
+```
+
 ## Remove
 
 ```bash
 omarchy plugin remove x64_x86.music-notch
 ```
 
-Then delete the shortcut and blur lines below from your Hyprland config, if you added them. The plugin never writes to those files itself.
+Then delete the shortcut and any blur lines below from your Hyprland config, if you added them. The plugin never writes to those files itself.
 
 ## Requirements
 
@@ -45,15 +52,14 @@ o.bind("SUPER + ALT + M", "Music notch", "omarchy-shell x64_x86.music-notch togg
 
 Right-click the notch, or run `omarchy-shell x64_x86.music-notch toggleGlass`. The choice is kept in `~/.config/omarchy/shell.json`.
 
-Frosting what is behind it is Hyprland's job, and Omarchy leaves blur off. To turn it on for the notch alone, add this to `~/.config/hypr/hyprland.lua`:
+What is behind it is frosted by Hyprland. Omarchy leaves blur off, so the notch turns it on for itself alone while glass mode is on, in the running Hyprland only: your config files are not touched.
+
+If you already have blur on, its look is kept. To choose your own, set it in `~/.config/hypr/hyprland.lua`; the second line keeps it off your windows:
 
 ```lua
 hl.config({ decoration = { blur = { enabled = true, size = 6, passes = 3 } } })
 o.window(".*", { no_blur = true })
-hl.layer_rule({ match = { namespace = "^music-notch$" }, blur = true, ignore_alpha = 0.42 })
 ```
-
-Leave out the `no_blur` line if you use Omarchy's Glassy windows.
 
 ## Memory
 

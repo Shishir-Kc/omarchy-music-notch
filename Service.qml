@@ -90,9 +90,40 @@ Item {
   Behavior on glass { NumberAnimation { duration: Style.duration(500); easing.type: Easing.InOutQuad } }
   function toggleGlass() { shell?.updateEntryInline("x64_x86.music-notch", { glass: !glassy }) }
 
+  // Omarchy leaves blur off, so it is asked for while there is glass to frost, and only in the
+  // running Hyprland. Blur that is already on keeps its own look, and is not turned off after.
+  readonly property bool frosted: glass > 0
+  function frost(on) {
+    Quickshell.execDetached(["hyprctl", "eval", `
+      local on = ${on}
+      if on and not hl.get_config("decoration.blur.enabled") then
+        music_notch_blur = true
+        hl.config({ decoration = { blur = { enabled = true, size = 6, passes = 3, brightness = 0.85, contrast = 1.0, vibrancy = 0.35, noise = 0.01 } } })
+      elseif not on and music_notch_blur then
+        music_notch_blur = nil
+        hl.config({ decoration = { blur = { enabled = false } } })
+      end
+      hl.window_rule({ name = "music-notch-only", match = { class = ".*" }, no_blur = true, enabled = music_notch_blur == true })
+      hl.layer_rule({ name = "music-notch-blur", match = { namespace = "^music-notch$" }, blur = true, ignore_alpha = 0.42, enabled = on })`])
+  }
+  onFrostedChanged: frost(frosted)
+  Component.onCompleted: if (frosted) frost(true)
+  Component.onDestruction: if (frosted) frost(false)
+  Connections {
+    target: Hyprland
+    // A reload drops all of it, along with whose blur it was.
+    function onRawEvent(event) {
+      if (event.name !== "configreloaded") return
+      Quickshell.execDetached(["hyprctl", "eval", "music_notch_blur = nil"])
+      if (root.frosted) root.frost(true)
+    }
+  }
+
   // Left as they were on pause, for the energy to settle.
   property var bars: Array(16).fill(0)
-  property bool open: false
+  // The screen the notch is open on.
+  property string openOn: ""
+  readonly property bool open: openOn !== ""
 
   // The screen the shortcut holds the notch open on.
   property string pinned: ""
@@ -104,8 +135,10 @@ Item {
     target: "x64_x86.music-notch"
     function toggle(): void {
       if (!root.player) return
-      root.dismissed = root.open
-      root.pinned = root.open ? "" : Hyprland.focusedMonitor?.name ?? Quickshell.screens[0].name
+      // Dismissing closes it at once, which changes root.open.
+      const wasOpen = root.open
+      root.dismissed = wasOpen
+      root.pinned = wasOpen ? "" : Hyprland.focusedMonitor?.name ?? Quickshell.screens[0].name
     }
     function toggleGlass(): void { root.toggleGlass() }
   }
@@ -218,9 +251,26 @@ Item {
       // Only the drop takes the pointer; its flanks and ripples let clicks through.
       mask: Region { item: drop }
 
-      readonly property bool open: root.pinned === modelData.name || (hover.hovered && !root.dismissed) || timeline.dragging
+      readonly property bool held: root.pinned === modelData.name || (hover.hovered && !root.dismissed) || timeline.dragging
+      // Stays open a moment after the pointer slips off, as the timeline is close to the edge.
+      property bool lingering: false
+      onHeldChanged: {
+        if (held) lingering = true
+        else leaving.restart()
+      }
+      Timer {
+        id: leaving
+        interval: 800
+        onTriggered: win.lingering = win.held
+      }
+      readonly property bool open: held || (!root.dismissed && lingering)
       onOpenChanged: {
-        root.open = open
+        if (open) root.openOn = modelData.name
+        else {
+          // Or it would open again once the pointer leaves after the shortcut closed it.
+          lingering = false
+          if (root.openOn === modelData.name) root.openOn = ""
+        }
         if (open) splashing.restart()
       }
 
@@ -343,8 +393,15 @@ Item {
         readonly property color deep: root.deep
         readonly property real glass: root.glass
         // The highlight follows the pointer, and rests on the left.
-        property real light: hover.hovered ? hover.point.position.x + drop.x : width * 0.3
+        property real light: hover.hovered ? hover.point.position.x : width * 0.3
         Behavior on light { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
+      }
+
+      // On the whole window, whose mask is the drop: inside the drop, the timeline and buttons
+      // lying over it would keep the pointer from it.
+      HoverHandler {
+        id: hover
+        onHoveredChanged: root.dismissed = false
       }
 
       Item {
@@ -353,10 +410,6 @@ Item {
         width: win.wide(240, 440)
         height: win.deep(6, 128)
 
-        HoverHandler {
-          id: hover
-          onHoveredChanged: root.dismissed = false
-        }
         TapHandler {
           acceptedButtons: Qt.RightButton
           onTapped: root.toggleGlass()
