@@ -8,6 +8,7 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 - Takes its colors from the cover, and fades to the next one's when the track changes.
 - When a browser sends no cover for a YouTube video, its thumbnail is fetched from `i.ytimg.com`.
 - Previous, play/pause, next, and a timeline you can drag or scroll to seek.
+- Reacts to its buttons: skipping makes the liquid slosh and flicks the record, pausing and playing make it bounce.
 - Pausing lets everything wind down instead of cutting out.
 - Works with any player that supports MPRIS, such as Spotify or a browser.
 

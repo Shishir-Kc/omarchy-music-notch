@@ -13,6 +13,7 @@ layout(std140, binding = 0) uniform buf {
     float ripple;   // height of the splash rings
     float splash;   // 1 to 0 as the rings travel outwards and die down
     float unit;     // one design pixel
+    float tilt;     // how much deeper the right side hangs than the middle
     vec2 size;
     vec4 bars0;
     vec4 bars1;
@@ -29,7 +30,8 @@ float bar(int i) {
 
 // How much of this pixel lies above the rim.
 float body(vec2 p, float bell, float level, float ring, float strength) {
-    float rim = bell * (depth + strength * (gain * level + ripple * ring));
+    float lean = tilt * (p.x - size.x * 0.5) / plateau;
+    float rim = bell * (depth + strength * (gain * level + ripple * ring + lean));
     float slant = dFdx(rim);
     return clamp((rim - p.y) / sqrt(1.0 + slant * slant) + 0.5, 0.0, 1.0) * step(0.001, bell);
 }

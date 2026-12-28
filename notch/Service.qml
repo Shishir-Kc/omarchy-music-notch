@@ -132,10 +132,55 @@ Item {
   }
 
   component SkipButton: PanelActionButton {
+    id: skip
     foreground: root.ink
     fontSize: Style.font.iconLarge
     radius: size / 2
     anchors.verticalCenter: parent.verticalCenter
+
+    property int direction: 1
+    property real nudge: 0
+    transform: Translate { x: skip.nudge }
+    onClicked: {
+      nudged.hit(direction * Style.space(9))
+      pulse.fire()
+    }
+    Impulse { id: nudged; target: skip; property: "nudge"; settle: 600 }
+    Pulse { id: pulse }
+  }
+
+  // Knocks a property away from 0 and lets it swing back to rest.
+  component Impulse: SequentialAnimation {
+    id: impulse
+    property var target
+    property string property
+    property real strength: 0
+    property int settle: 900
+    function hit(amount) {
+      if (Style.reduceMotion) return
+      strength = amount
+      restart()
+    }
+    NumberAnimation { target: impulse.target; property: impulse.property; to: impulse.strength; duration: 90; easing.type: Easing.OutCubic }
+    NumberAnimation { target: impulse.target; property: impulse.property; to: 0; duration: impulse.settle; easing.type: Easing.OutElastic; easing.period: 0.42 }
+  }
+
+  // A ring running out from a pressed button.
+  component Pulse: Rectangle {
+    id: ring
+    property real spent: 1
+    function fire() { if (!Style.reduceMotion) running.restart() }
+    anchors.centerIn: parent
+    width: parent.width
+    height: width
+    radius: width / 2
+    color: "transparent"
+    border.width: Style.space(2)
+    border.color: root.glow
+    scale: 0.7 + spent
+    opacity: 0.8 * (1 - spent)
+    visible: spent < 1
+    NumberAnimation { id: running; target: ring; property: "spent"; from: 0; to: 1; duration: 480; easing.type: Easing.OutCubic }
   }
 
   Variants {
@@ -206,6 +251,27 @@ Item {
         easing.type: Easing.OutQuad
       }
 
+      // The liquid's answer to the buttons: leaning to a side, and bobbing up and down.
+      property real tilt: 0
+      property real bob: 0
+      Impulse { id: slosh; target: win; property: "tilt"; settle: 1100 }
+      Impulse { id: bounce; target: win; property: "bob" }
+
+      // Extra spin of the record, in degrees a second.
+      property real flick: 0
+      NumberAnimation { id: flicking; target: win; property: "flick"; to: 0; duration: Style.duration(1000); easing.type: Easing.OutCubic }
+
+      function skipped(way) {
+        slosh.hit(way * Style.space(15))
+        flicking.from = way * 1100
+        flicking.restart()
+      }
+
+      function toggled(plays) {
+        bounce.hit(plays ? Style.space(17) : -Style.space(15))
+        if (plays) splashing.restart()
+      }
+
       function wide(from, to) { return Style.space(from + (to - from) * spread.value) }
       function deep(from, to) { return Style.space(from + (to - from) * fall.value) }
 
@@ -216,7 +282,8 @@ Item {
         readonly property real unit: Style.spaceReal(1)
         readonly property real plateau: win.wide(40, 170)
         readonly property real slope: win.wide(110, 200)
-        readonly property real depth: win.deep(5, 128)
+        readonly property real depth: win.deep(5, 128) + win.bob * fall.value
+        readonly property real tilt: win.tilt * fall.value
         readonly property real gain: win.deep(4, 22) * root.energy
         readonly property real ripple: Style.space(7)
         readonly property real splash: win.splash
@@ -244,7 +311,9 @@ Item {
       Item {
         id: content
         anchors.horizontalCenter: parent.horizontalCenter
-        y: Style.space(16)
+        // Carried a little by the liquid.
+        anchors.horizontalCenterOffset: win.tilt * 0.3
+        y: Style.space(16) + win.bob * 0.35
         width: Style.space(420)
         height: Style.space(92)
         visible: recordIn.value > 0
@@ -327,7 +396,11 @@ Item {
               iconText: "󰒮"
               scale: previousIn.value
               enabled: root.player?.canGoPrevious ?? false
-              onClicked: root.player.previous()
+              direction: -1
+              onClicked: {
+                win.skipped(-1)
+                root.player.previous()
+              }
             }
 
             // Round at rest, squarer while playing.
@@ -338,22 +411,41 @@ Item {
               color: root.glow
               opacity: press.enabled ? 1 : 0.4
               scale: playIn.value * give
-              property real give: press.pressed ? 0.93 : 1
+              property real give: press.pressed ? 0.84 : 1
               Behavior on radius { NumberAnimation { duration: Style.duration(200); easing.type: Easing.OutCubic } }
-              Behavior on give { NumberAnimation { duration: Style.duration(100); easing.type: Easing.OutCubic } }
+              Behavior on give {
+                id: giving
+                NumberAnimation {
+                  duration: Style.duration(giving.targetValue === 1 ? 420 : 90)
+                  easing.type: giving.targetValue === 1 ? Easing.OutBack : Easing.OutCubic
+                  easing.overshoot: 4
+                }
+              }
 
-              Label {
+              // One icon turns into the other.
+              component Glyph: Label {
+                property bool shown
+                property real turn: shown ? 1 : 0
+                Behavior on turn { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
                 anchors.centerIn: parent
-                text: root.isPlaying ? "󰏤" : "󰐊"
                 color: root.deep
                 font.pixelSize: Style.font.display
+                opacity: turn
+                scale: 0.4 + 0.6 * turn
               }
+              Glyph { text: "󰏤"; shown: root.isPlaying; rotation: (1 - turn) * 90 }
+              Glyph { text: "󰐊"; shown: !root.isPlaying; rotation: (turn - 1) * 90 }
+              Pulse { id: playPulse }
               MouseArea {
                 id: press
                 anchors.fill: parent
                 enabled: root.player?.canTogglePlaying ?? false
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.player.togglePlaying()
+                onClicked: {
+                  win.toggled(!root.isPlaying)
+                  playPulse.fire()
+                  root.player.togglePlaying()
+                }
               }
             }
 
@@ -361,7 +453,10 @@ Item {
               iconText: "󰒭"
               scale: nextIn.value
               enabled: root.player?.canGoNext ?? false
-              onClicked: root.player.next()
+              onClicked: {
+                win.skipped(1)
+                root.player.next()
+              }
             }
           }
 
@@ -443,9 +538,9 @@ Item {
 
       // The record turns once in 14 seconds and the wave travels its length in 1.2, at full energy.
       FrameAnimation {
-        running: content.visible && root.energy > 0 && !Style.reduceMotion
+        running: content.visible && (root.energy > 0 || win.flick !== 0) && !Style.reduceMotion
         onTriggered: {
-          record.angle = (record.angle + frameTime * root.energy * 2 * Math.PI / 14) % (2 * Math.PI)
+          record.angle = (record.angle + frameTime * (root.energy * 360 / 14 + win.flick) * Math.PI / 180) % (2 * Math.PI)
           wave.phase = (wave.phase - frameTime * root.energy * 2 * Math.PI / 1.2) % (2 * Math.PI)
         }
       }
