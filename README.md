@@ -19,7 +19,18 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 omarchy plugin add https://github.com/Shishir-Kc/omarchy-music-notch.git --enable
 ```
 
-It needs `parec` (from `libpulse`), `od` and `stdbuf` (from `coreutils`) for the visualizer. A standard Omarchy install should already have them.
+## Remove
+
+```bash
+omarchy plugin remove x64_x86.music-notch
+```
+
+Then delete the shortcut and blur lines below from your Hyprland config, if you added them. The plugin never writes to those files itself.
+
+## Requirements
+
+- Omarchy 4.6 or later; tested on 4.6.3 with Qt 6.12.
+- `bash`, `parec` (from `libpulse`), and `od` and `stdbuf` (from `coreutils`) for the visualizer. A standard Omarchy install should already have them.
 
 ## Shortcut
 
