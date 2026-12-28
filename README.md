@@ -45,3 +45,7 @@ Each extra screen adds another window. The first launch after installing uses se
 - Test: `node notch/model.test.js`
 - After editing a `.frag`, run `notch/shaders/build.sh` (needs `qt6-shadertools`).
 - The shell caches QML, so run `omarchy-restart-shell` to see an edit.
+
+## License
+
+[MIT](LICENSE)
