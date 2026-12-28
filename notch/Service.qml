@@ -51,16 +51,21 @@ Item {
     }
   }
 
-  // { h, s } of the cover, or null to use the theme's accent.
-  property bool coverFailed: false
-  readonly property var dye: artUrl && !coverFailed && quantizer.colors.length ? Model.vividHue(quantizer.colors) : null
+  // { h, s } of the cover, or null to use the theme's accent. Kept until the next cover's is
+  // known, so the colors fade straight from one to the other.
+  property var dye: null
   readonly property string swatchFile: Quickshell.env("XDG_RUNTIME_DIR") + "/music-notch-cover.png"
   function swatched() {
     // Same path every time, so clear it to have it read again.
     quantizer.source = ""
     quantizer.source = "file://" + swatchFile
   }
-  ColorQuantizer { id: quantizer; depth: 4; rescaleSize: 32 }
+  ColorQuantizer {
+    id: quantizer
+    depth: 4
+    rescaleSize: 32
+    onColorsChanged: if (colors.length) root.dye = Model.vividHue(colors)
+  }
 
   readonly property real hue: dye ? dye.h : Math.max(0, Commons.Color.accent.hslHue)
   readonly property real saturation: dye ? Math.min(0.9, Math.max(0.55, dye.s)) : Commons.Color.accent.hslSaturation
@@ -68,9 +73,9 @@ Item {
   property color echo: Qt.hsla((hue + 0.09) % 1, saturation, 0.55, 1)
   property color deep: Qt.hsla(hue, saturation * 0.6, 0.13, 1)
   readonly property color ink: "#f4f4f6"
-  Behavior on glow { ColorAnimation { duration: Style.duration(300) } }
-  Behavior on echo { ColorAnimation { duration: Style.duration(300) } }
-  Behavior on deep { ColorAnimation { duration: Style.duration(300) } }
+  Behavior on glow { ColorAnimation { duration: Style.duration(900); easing.type: Easing.InOutQuad } }
+  Behavior on echo { ColorAnimation { duration: Style.duration(900); easing.type: Easing.InOutQuad } }
+  Behavior on deep { ColorAnimation { duration: Style.duration(900); easing.type: Easing.InOutQuad } }
 
   // Left as they were on pause, for the energy to settle.
   property var bars: Array(16).fill(0)
@@ -254,8 +259,20 @@ Item {
           scale: 0.6 + 0.4 * recordIn.value
           opacity: Math.min(1, recordIn.value * 2)
           fragmentShader: Qt.resolvedUrl("shaders/record.frag.qsb")
-          readonly property var source: cover
-          readonly property real aspect: cover.status === Image.Ready ? cover.implicitWidth / cover.implicitHeight : 0
+          readonly property var source: win.cover
+          readonly property real aspect: win.cover.aspect
+          readonly property var previous: win.oldCover
+          readonly property real previousAspect: win.oldCover.aspect
+          property real blend: 1
+          NumberAnimation on blend {
+            id: blending
+            running: false
+            from: 0
+            to: 1
+            duration: Style.duration(900)
+            easing.type: Easing.InOutQuad
+            onFinished: win.oldCover.source = ""
+          }
           readonly property real radius: width / 2
           readonly property color glow: root.glow
           readonly property color deep: root.deep
@@ -263,7 +280,7 @@ Item {
 
           Label {
             anchors.centerIn: parent
-            visible: record.aspect === 0
+            opacity: (record.aspect ? 0 : record.blend) + (record.previousAspect ? 0 : 1 - record.blend)
             text: "󰝚"
             color: root.glow
             font.pixelSize: Style.font.displayLarge
@@ -433,23 +450,45 @@ Item {
         }
       }
 
+      // Two covers take turns, so the record can fade from one to the next.
+      property Cover cover: coverA
+      property Cover oldCover: coverB
+      Cover { id: coverA }
+      Cover { id: coverB }
+
+      Connections {
+        target: root
+        function onArtUrlChanged() { win.loadCover() }
+      }
+      Component.onCompleted: loadCover()
+
+      function loadCover() {
+        oldCover.source = root.artUrl
+        // An empty or already loaded source never reports back.
+        if (oldCover.status !== Image.Loading) turnCover()
+      }
+
+      function turnCover() {
+        const next = oldCover
+        oldCover = cover
+        cover = next
+        blending.restart()
+        if (modelData !== Quickshell.screens[0]) return
+        // Its colors are read back from a small copy, which also covers the https covers
+        // Spotify gives; ColorQuantizer itself only opens local files.
+        if (cover.status !== Image.Ready) root.dye = null
+        else cover.grabToImage(result => { if (result.saveToFile(root.swatchFile)) root.swatched() }, Qt.size(32, 32))
+      }
+
       // Drawn by the record's shader. sourceSize only ever shrinks the file to fit.
-      Image {
-        id: cover
+      component Cover: Image {
+        id: image
+        readonly property real aspect: status === Image.Ready ? implicitWidth / implicitHeight : 0
         visible: false
         asynchronous: true
         cache: false
-        source: root.artUrl
         sourceSize: Qt.size(record.width * 2, record.width * 2)
-        // Its colors are read back from a small copy, which also covers the https covers
-        // Spotify gives; ColorQuantizer itself only opens local files.
-        onStatusChanged: {
-          if (win.modelData !== Quickshell.screens[0]) return
-          if (status === Image.Error) root.coverFailed = true
-          if (status !== Image.Ready) return
-          root.coverFailed = false
-          grabToImage(result => { if (result.saveToFile(root.swatchFile)) root.swatched() }, Qt.size(32, 32))
-        }
+        onStatusChanged: if (win.oldCover === image && String(source) === root.artUrl && (status === Image.Ready || status === Image.Error)) win.turnCover()
       }
 
       // MPRIS never announces position, so re-read it, only while it can be seen.
