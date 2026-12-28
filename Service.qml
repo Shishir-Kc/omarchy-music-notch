@@ -7,7 +7,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "Model.js" as Model
+import "notch/Model.js" as Model
 
 // Now-playing as a drop of liquid hanging from the screen edge. Its rim is the visualizer, and
 // it is dyed by the cover.
@@ -307,7 +307,7 @@ Item {
 
       ShaderEffect {
         anchors.fill: parent
-        fragmentShader: Qt.resolvedUrl("shaders/rim.frag.qsb")
+        fragmentShader: Qt.resolvedUrl("notch/shaders/rim.frag.qsb")
         readonly property size size: Qt.size(width, height)
         readonly property real unit: Style.spaceReal(1)
         readonly property real plateau: win.wide(40, 170)
@@ -357,7 +357,7 @@ Item {
           rotation: (1 - recordIn.value) * 240
           scale: 0.6 + 0.4 * recordIn.value
           opacity: Math.min(1, recordIn.value * 2)
-          fragmentShader: Qt.resolvedUrl("shaders/record.frag.qsb")
+          fragmentShader: Qt.resolvedUrl("notch/shaders/record.frag.qsb")
           readonly property var source: win.cover
           readonly property real aspect: win.cover.aspect
           readonly property var previous: win.oldCover
@@ -551,7 +551,7 @@ Item {
             ShaderEffect {
               id: wave
               anchors.fill: parent
-              fragmentShader: Qt.resolvedUrl("shaders/wave.frag.qsb")
+              fragmentShader: Qt.resolvedUrl("notch/shaders/wave.frag.qsb")
               readonly property size size: Qt.size(width, height)
               readonly property real from: timeline.startX
               readonly property real to: timeline.knobX

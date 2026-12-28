@@ -41,7 +41,7 @@ Each extra screen adds another window. The first launch after installing uses se
 
 ## Development
 
-- `notch/Service.qml` is the notch, `notch/Model.js` the audio analysis and color picking, `notch/shaders/` the drawing.
+- `Service.qml` is the notch, `notch/Model.js` the audio analysis and color picking, `notch/shaders/` the drawing.
 - Test: `node notch/model.test.js`
 - After editing a `.frag`, run `notch/shaders/build.sh` (needs `qt6-shadertools`).
 - The shell caches QML, so run `omarchy-restart-shell` to see an edit.
