@@ -8,6 +8,12 @@ assert.equal(m.formatTime(65.9), "1:05")
 assert.equal(m.formatTime(3725), "1:02:05")
 assert.equal(m.formatTime(undefined), "0:00")
 
+const thumb = "https://i.ytimg.com/vi/AXhM9IC5dQU/mqdefault.jpg"
+for (const url of ["https://www.youtube.com/watch?v=AXhM9IC5dQU", "https://music.youtube.com/watch?list=x&v=AXhM9IC5dQU&t=5",
+  "https://youtu.be/AXhM9IC5dQU?t=3", "https://www.youtube.com/shorts/AXhM9IC5dQU"]) assert.equal(m.youtubeThumbnail(url), thumb)
+for (const url of ["", "https://example.com/watch?v=AXhM9IC5dQU", "https://www.youtube.com/watch?v=../../x", "file:///a.mp3"])
+  assert.equal(m.youtubeThumbnail(url), "")
+
 const rgb = (r, g, b) => ({ r, g, b })
 assert.equal(m.vividHue([]), null)
 assert.equal(m.vividHue([rgb(0.5, 0.5, 0.5), rgb(0, 0, 0)]), null)

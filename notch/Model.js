@@ -5,6 +5,12 @@ function formatTime(seconds) {
   return h ? h + ":" + two(m) + ":" + two(s % 60) : m + ":" + two(s % 60)
 }
 
+// The thumbnail of a YouTube page, or "" for any other address.
+function youtubeThumbnail(url) {
+  const id = /^https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(url)
+  return id ? "https://i.ytimg.com/vi/" + id[1] + "/mqdefault.jpg" : ""
+}
+
 // The most prominent vivid hue among `colors` as { h, s }, or null when they are all close to grey.
 function vividHue(colors) {
   let best = null, most = 0.12
