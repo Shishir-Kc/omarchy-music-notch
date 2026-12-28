@@ -12,7 +12,7 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 - Reacts to its buttons: skipping makes the liquid slosh and flicks the record, pausing and playing make it bounce.
 - Pausing lets everything wind down instead of cutting out.
 - Works with any player that supports MPRIS, such as Spotify or a browser.
-  mpv needs the `mpv-mpris` package for this: `sudo pacman -S mpv-mpris`, then restart mpv.
+  mpv needs the `mpv-mpris` package for this; restart mpv after installing it.
 
 ## Install
 
