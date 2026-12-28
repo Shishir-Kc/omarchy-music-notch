@@ -34,8 +34,8 @@ Private memory added to a running Omarchy shell, on one 1920x1080 screen:
 
 | | Notch | Audio helpers while playing | Total |
 |---|---|---|---|
-| Closed | 4.3 MB | 0.8 MB | about 5 MB |
-| Open | 6.6 MB | 0.8 MB | about 7.5 MB |
+| Closed | 5.7 MB | 0.8 MB | about 6.5 MB |
+| Open | 8.1 to 9.8 MB | 0.8 MB | about 10 MB |
 
 Each extra screen adds another window. The first launch after installing uses several MB more, until the graphics driver's compiled shaders are cached; restart the shell once to get it back.
 
