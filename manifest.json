@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "x64_x86.music-notch",
   "name": "Music Notch",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "x64_x86",
   "description": "Now-playing notch at the top of the screen that opens on hover",
   "kinds": ["service"],
