@@ -8,6 +8,11 @@ assert.equal(m.formatTime(65.9), "1:05")
 assert.equal(m.formatTime(3725), "1:02:05")
 assert.equal(m.formatTime(undefined), "0:00")
 
+const config = '{"plugins":[{"id":"a"},{"id":"b","glass":true}]}'
+assert.equal(m.setting(config, "b", "glass"), true)
+for (const [text, id] of [[config, "a"], [config, "c"], ["{}", "b"], ["not json", "b"], ["", "b"]])
+  assert.equal(m.setting(text, id, "glass"), undefined)
+
 const thumb = "https://i.ytimg.com/vi/AXhM9IC5dQU/mqdefault.jpg"
 for (const url of ["https://www.youtube.com/watch?v=AXhM9IC5dQU", "https://music.youtube.com/watch?list=x&v=AXhM9IC5dQU&t=5",
   "https://youtu.be/AXhM9IC5dQU?t=3", "https://www.youtube.com/shorts/AXhM9IC5dQU"]) assert.equal(m.youtubeThumbnail(url), thumb)

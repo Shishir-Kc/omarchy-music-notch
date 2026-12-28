@@ -5,6 +5,15 @@ function formatTime(seconds) {
   return h ? h + ":" + two(m) + ":" + two(s % 60) : m + ":" + two(s % 60)
 }
 
+// One of a plugin's settings from the text of shell.json.
+function setting(text, id, key) {
+  try {
+    return JSON.parse(text).plugins.find(plugin => plugin.id === id)[key]
+  } catch (error) {
+    return undefined
+  }
+}
+
 // The thumbnail of a YouTube page, or "" for any other address.
 function youtubeThumbnail(url) {
   const id = /^https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(url)
