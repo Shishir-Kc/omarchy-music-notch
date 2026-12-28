@@ -21,7 +21,22 @@ Item {
   readonly property var player: playing
     ?? (players.includes(lastPlayed) && lastPlayed.trackTitle ? lastPlayed : players.find(p => p.trackTitle) ?? null)
   readonly property bool isPlaying: player?.isPlaying ?? false
-  readonly property string artUrl: player?.trackArtUrl ?? ""
+
+  // Browsers drop the cover from a track's metadata partway through it, and may not send one at
+  // all, so it is held for as long as the track lasts.
+  property string artUrl: ""
+  property string artTrack: ""
+  readonly property var track: ({
+    url: String(player?.metadata["xesam:url"] ?? ""),
+    title: player?.trackTitle ?? "",
+    art: player?.trackArtUrl ?? ""
+  })
+  onTrackChanged: {
+    const id = track.url + "\n" + track.title
+    if (track.art) artUrl = track.art
+    else if (id !== artTrack) artUrl = Model.youtubeThumbnail(track.url)
+    artTrack = id
+  }
 
   onPlayingChanged: if (playing) lastPlayed = playing
 

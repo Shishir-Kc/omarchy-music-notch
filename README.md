@@ -6,6 +6,7 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 
 - Rests as a small bead on the screen edge. Hover over it and the drop falls, spreads, and the cover rolls in as a record.
 - Takes its colors from the cover.
+- When a browser sends no cover for a YouTube video, its thumbnail is fetched from `i.ytimg.com`.
 - Previous, play/pause, next, and a timeline you can drag or scroll to seek.
 - Pausing lets everything wind down instead of cutting out.
 - Works with any player that supports MPRIS, such as Spotify or a browser.
