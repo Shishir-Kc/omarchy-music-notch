@@ -2,7 +2,7 @@
 
 A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). It hangs from the top of the screen like a drop of liquid, and its rim is the visualizer.
 
-![The notch opening, rippling to music, and settling on pause](preview.gif)
+![The notch opening and rippling to music, skipping tracks, turning to glass, pausing and closing](preview.gif)
 
 - Rests as a small bead on the screen edge. Hover over it and the drop falls, spreads, and the cover rolls in as a record.
 - Takes its colors from the cover, and fades to the next one's when the track changes.
