@@ -14,6 +14,9 @@ import "notch/Model.js" as Model
 Item {
   id: root
 
+  // Set by the host.
+  property var shell: null
+
   readonly property var players: Mpris.players.values
   readonly property var playing: players.find(p => p.isPlaying && p.trackTitle) ?? null
   property var lastPlayed: null
@@ -77,6 +80,16 @@ Item {
   Behavior on echo { ColorAnimation { duration: Style.duration(900); easing.type: Easing.InOutQuad } }
   Behavior on deep { ColorAnimation { duration: Style.duration(900); easing.type: Easing.InOutQuad } }
 
+  // Glass mode: see-through, with light on its edges. Hyprland blurs what is behind it.
+  WatchedFile {
+    id: config
+    path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
+  }
+  readonly property bool glassy: Model.setting(config.text, "x64_x86.music-notch", "glass") === true
+  property real glass: glassy ? 1 : 0
+  Behavior on glass { NumberAnimation { duration: Style.duration(500); easing.type: Easing.InOutQuad } }
+  function toggleGlass() { shell?.updateEntryInline("x64_x86.music-notch", { glass: !glassy }) }
+
   // Left as they were on pause, for the energy to settle.
   property var bars: Array(16).fill(0)
   property bool open: false
@@ -94,6 +107,7 @@ Item {
       root.dismissed = root.open
       root.pinned = root.open ? "" : Hyprland.focusedMonitor?.name ?? Quickshell.screens[0].name
     }
+    function toggleGlass(): void { root.toggleGlass() }
   }
 
   property bool skipFrame: false
@@ -129,6 +143,9 @@ Item {
     color: root.ink
     font.family: Style.font.family
     elide: Text.ElideRight
+    // Keeps the text readable over whatever shows through the glass.
+    style: root.glassy ? Text.Raised : Text.Normal
+    styleColor: Qt.rgba(0, 0, 0, 0.45)
   }
 
   component SkipButton: PanelActionButton {
@@ -324,6 +341,10 @@ Item {
         readonly property color glow: root.glow
         readonly property color echo: root.echo
         readonly property color deep: root.deep
+        readonly property real glass: root.glass
+        // The highlight follows the pointer, and rests on the left.
+        property real light: hover.hovered ? hover.point.position.x + drop.x : width * 0.3
+        Behavior on light { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
       }
 
       Item {
@@ -335,6 +356,10 @@ Item {
         HoverHandler {
           id: hover
           onHoveredChanged: root.dismissed = false
+        }
+        TapHandler {
+          acceptedButtons: Qt.RightButton
+          onTapped: root.toggleGlass()
         }
       }
 
@@ -411,7 +436,7 @@ Item {
               width: parent.width
               visible: text !== ""
               text: win.shownArtist
-              color: root.glow
+              color: root.glassy ? Qt.hsla(root.glow.hslHue, root.glow.hslSaturation, 0.88, 1) : root.glow
               font.pixelSize: Style.font.bodySmall
             }
           }
@@ -438,7 +463,13 @@ Item {
               width: Style.space(40)
               height: width
               radius: root.isPlaying ? width * 0.32 : width / 2
-              color: root.glow
+              color: Qt.rgba(
+                root.glow.r + (1 - root.glow.r) * 0.35 * root.glass,
+                root.glow.g + (1 - root.glow.g) * 0.35 * root.glass,
+                root.glow.b + (1 - root.glow.b) * 0.35 * root.glass,
+                1 - 0.62 * root.glass)
+              border.width: root.glass > 0 ? 1 : 0
+              border.color: Qt.rgba(1, 1, 1, 0.45 * root.glass)
               opacity: press.enabled ? 1 : 0.4
               scale: playIn.value * give
               property real give: press.pressed ? 0.84 : 1
@@ -458,7 +489,7 @@ Item {
                 property real turn: shown ? 1 : 0
                 Behavior on turn { NumberAnimation { duration: Style.duration(260); easing.type: Easing.OutCubic } }
                 anchors.centerIn: parent
-                color: root.deep
+                color: root.glassy ? root.ink : root.deep
                 font.pixelSize: Style.font.display
                 opacity: turn
                 scale: 0.4 + 0.6 * turn
@@ -495,7 +526,7 @@ Item {
             anchors.verticalCenter: timeline.verticalCenter
             text: Model.formatTime(timeline.liveValue)
             visible: total.visible
-            opacity: 0.7 * timelineIn.value
+            opacity: (root.glassy ? 0.95 : 0.7) * timelineIn.value
             font.pixelSize: Style.font.caption
           }
           Label {
@@ -504,7 +535,7 @@ Item {
             anchors.verticalCenter: timeline.verticalCenter
             visible: root.player?.lengthSupported ?? false
             text: Model.formatTime(root.player?.length)
-            opacity: 0.7 * timelineIn.value
+            opacity: (root.glassy ? 0.95 : 0.7) * timelineIn.value
             font.pixelSize: Style.font.caption
           }
 
