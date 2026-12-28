@@ -6,5 +6,5 @@
   "author": "x64_x86",
   "description": "Now-playing notch at the top of the screen that opens on hover",
   "kinds": ["service"],
-  "entryPoints": { "service": "src/Service.qml" }
+  "entryPoints": { "service": "notch/Service.qml" }
 }

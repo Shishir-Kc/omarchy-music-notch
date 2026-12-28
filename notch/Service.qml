@@ -1,10 +1,8 @@
 import QtQuick
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import Quickshell.Wayland
-import Quickshell.Widgets
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
@@ -38,8 +36,15 @@ Item {
   }
 
   // { h, s } of the cover, or null to use the theme's accent.
-  property var dye: null
-  onArtUrlChanged: if (!artUrl) dye = null
+  readonly property var dye: artUrl && quantizer.colors.length ? Model.vividHue(quantizer.colors) : null
+  readonly property string swatchFile: Quickshell.env("XDG_RUNTIME_DIR") + "/music-notch-cover.png"
+  function swatched() {
+    // Same path every time, so clear it to have it read again.
+    quantizer.source = ""
+    quantizer.source = "file://" + swatchFile
+  }
+  ColorQuantizer { id: quantizer; depth: 4; rescaleSize: 32 }
+
   readonly property real hue: dye ? dye.h : Math.max(0, Commons.Color.accent.hslHue)
   readonly property real saturation: dye ? Math.min(0.9, Math.max(0.55, dye.s)) : Commons.Color.accent.hslSaturation
   property color glow: Qt.hsla(hue, saturation, 0.7, 1)
@@ -55,22 +60,28 @@ Item {
   property bool open: false
   property bool skipFrame: false
 
+  readonly property var spectrum: Model.createSpectrum()
+
+  // Raw sound as lines of numbers, 62 a second. A visualizer like cava would hold several
+  // times the memory of the rest of the notch. Once od is gone, parec ends on its next write.
   Process {
     running: root.isPlaying && !Style.reduceMotion
-    command: ["cava", "-p", Qt.resolvedUrl("cava.conf").toString().replace("file://", "")]
+    command: ["bash", "-c", `exec stdbuf -oL od -An -v -td2 -w${Model.HOP * 2} < <(exec parec -d @DEFAULT_MONITOR@ \
+      --client-name="Music Notch" --format=s16le --channels=1 --rate=${Model.RATE} --latency-msec=16)`]
     stdout: SplitParser {
       onRead: line => {
+        Model.feed(root.spectrum, line)
         // The closed bead is small enough for half the frames.
         root.skipFrame = !root.open && !root.skipFrame
         if (root.skipFrame) return
         // Falling gradually also hides the audio stopping just before the player says so.
         const fall = root.open ? 0.93 : 0.86
-        const next = line.split(";", 16).map((v, i) => {
-          const level = Math.max(Number(v) / 100 || 0, root.bars[i] * fall)
+        const next = Model.levels(root.spectrum).map((v, i) => {
+          const level = Math.max(v, root.bars[i] * fall)
           return level < 0.005 ? 0 : level
         })
         // Silence repeats itself; do not redraw for it.
-        if (next.length === 16 && (next.some(v => v > 0) || root.bars.some(v => v > 0))) root.bars = next
+        if (next.some(v => v > 0) || root.bars.some(v => v > 0)) root.bars = next
       }
     }
   }
@@ -160,34 +171,24 @@ Item {
       function wide(from, to) { return Style.space(from + (to - from) * spread.value) }
       function deep(from, to) { return Style.space(from + (to - from) * fall.value) }
 
-      component Liquid: Shape {
-        id: liquid
-        property alias color: body.fillColor
-        property alias gradient: body.fillGradient
-        property real gain
+      ShaderEffect {
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
-
-        ShapePath {
-          id: body
-          strokeColor: "transparent"
-          PathPolyline {
-            path: Model.rim(win.width, win.wide(40, 170), win.wide(110, 200), win.deep(5, 128), root.bars,
-              win.deep(4, 22) * liquid.gain * root.energy, Style.space(7) * liquid.gain, win.splash).map(p => Qt.point(p.x, p.y))
-          }
-        }
-      }
-
-      Liquid { gain: 1.9; color: Util.alpha(root.echo, 0.35) }
-      Liquid { gain: 1.4; color: Util.alpha(root.glow, 0.6) }
-      Liquid {
-        gain: 0.8
-        // Black at the top, so the drop grows out of the bezel.
-        gradient: LinearGradient {
-          x1: 0; y1: 0; x2: 0; y2: Style.space(130)
-          GradientStop { position: 0; color: "#050506" }
-          GradientStop { position: 1; color: root.deep }
-        }
+        fragmentShader: Qt.resolvedUrl("shaders/rim.frag.qsb")
+        readonly property size size: Qt.size(width, height)
+        readonly property real unit: Style.spaceReal(1)
+        readonly property real plateau: win.wide(40, 170)
+        readonly property real slope: win.wide(110, 200)
+        readonly property real depth: win.deep(5, 128)
+        readonly property real gain: win.deep(4, 22) * root.energy
+        readonly property real ripple: Style.space(7)
+        readonly property real splash: win.splash
+        readonly property vector4d bars0: Qt.vector4d(root.bars[0], root.bars[1], root.bars[2], root.bars[3])
+        readonly property vector4d bars1: Qt.vector4d(root.bars[4], root.bars[5], root.bars[6], root.bars[7])
+        readonly property vector4d bars2: Qt.vector4d(root.bars[8], root.bars[9], root.bars[10], root.bars[11])
+        readonly property vector4d bars3: Qt.vector4d(root.bars[12], root.bars[13], root.bars[14], root.bars[15])
+        readonly property color glow: root.glow
+        readonly property color echo: root.echo
+        readonly property color deep: root.deep
       }
 
       Item {
@@ -207,57 +208,29 @@ Item {
         height: Style.space(92)
         visible: recordIn.value > 0
 
-        // The cover as a record.
-        ClippingRectangle {
+        ShaderEffect {
           id: record
           width: Style.space(92)
           height: width
-          radius: width / 2
-          color: Util.alpha(root.glow, 0.2)
           x: (1 - recordIn.value) * (content.width - width) / 2
           y: (recordIn.value - 1) * Style.space(40)
           rotation: (1 - recordIn.value) * 240
           scale: 0.6 + 0.4 * recordIn.value
           opacity: Math.min(1, recordIn.value * 2)
+          fragmentShader: Qt.resolvedUrl("shaders/record.frag.qsb")
+          readonly property var source: cover
+          readonly property real aspect: cover.status === Image.Ready ? cover.implicitWidth / cover.implicitHeight : 0
+          readonly property real radius: width / 2
+          readonly property color glow: root.glow
+          readonly property color deep: root.deep
+          property real angle: 0
 
           Label {
             anchors.centerIn: parent
-            visible: cover.status !== Image.Ready
+            visible: record.aspect === 0
             text: "󰝚"
             color: root.glow
             font.pixelSize: Style.font.displayLarge
-          }
-
-          SizedImage {
-            id: cover
-            anchors.fill: parent
-            crop: true
-            cache: false
-            url: root.artUrl
-          }
-
-          Repeater {
-            model: [0.98, 0.8, 0.62, 0.44]
-            Rectangle {
-              required property real modelData
-              anchors.centerIn: parent
-              width: record.width * modelData
-              height: width
-              radius: width / 2
-              color: "transparent"
-              border.width: 1
-              border.color: Qt.rgba(0, 0, 0, 0.28)
-            }
-          }
-
-          Rectangle {
-            anchors.centerIn: parent
-            width: Style.space(16)
-            height: width
-            radius: width / 2
-            color: root.deep
-            border.width: Style.space(3)
-            border.color: root.glow
           }
         }
 
@@ -397,32 +370,19 @@ Item {
               color: Util.alpha(root.ink, 0.3)
             }
 
-            Shape {
+            ShaderEffect {
               id: wave
               anchors.fill: parent
-              preferredRendererType: Shape.CurveRenderer
-              property real phase: 0
+              fragmentShader: Qt.resolvedUrl("shaders/wave.frag.qsb")
+              readonly property size size: Qt.size(width, height)
+              readonly property real from: timeline.startX
+              readonly property real to: timeline.knobX
               // Pausing pulls the wave flat.
               readonly property real amplitude: Style.space(3) * root.energy
-
-              ShapePath {
-                strokeColor: root.glow
-                strokeWidth: Style.space(4)
-                fillColor: "transparent"
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-
-                PathPolyline {
-                  path: {
-                    const points = []
-                    const at = x => Qt.point(x, wave.height / 2
-                      + wave.amplitude * Math.sin((x - timeline.startX) / Style.space(20) * 2 * Math.PI + wave.phase))
-                    for (let x = timeline.startX; x < timeline.knobX; x += 2) points.push(at(x))
-                    points.push(at(timeline.knobX))
-                    return points
-                  }
-                }
-              }
+              readonly property real wavelength: Style.space(20)
+              readonly property real thickness: Style.space(4)
+              readonly property color color: root.glow
+              property real phase: 0
             }
           }
         }
@@ -432,30 +392,23 @@ Item {
       FrameAnimation {
         running: content.visible && root.energy > 0 && !Style.reduceMotion
         onTriggered: {
-          cover.rotation = (cover.rotation + frameTime * root.energy * 360 / 14) % 360
+          record.angle = (record.angle + frameTime * root.energy * 2 * Math.PI / 14) % (2 * Math.PI)
           wave.phase = (wave.phase - frameTime * root.energy * 2 * Math.PI / 1.2) % (2 * Math.PI)
         }
       }
 
-      // Reads the cover's colors. A Canvas also loads the https covers Spotify gives,
-      // which Quickshell's ColorQuantizer cannot.
-      Canvas {
-        id: sampler
-        readonly property string url: root.artUrl
-        width: 24
-        height: 24
-        opacity: 0
-        onUrlChanged: if (url) loadImage(url)
-        Component.onCompleted: if (url) loadImage(url)
-        onImageLoaded: requestPaint()
-        onPaint: {
-          if (!url || !isImageLoaded(url)) return
-          const ctx = getContext("2d")
-          ctx.clearRect(0, 0, width, height)
-          ctx.drawImage(url, 0, 0, width, height)
-          root.dye = Model.vividHue(ctx.getImageData(0, 0, width, height).data)
-          unloadImage(url)
-        }
+      // Drawn by the record's shader. sourceSize only ever shrinks the file to fit.
+      Image {
+        id: cover
+        visible: false
+        asynchronous: true
+        cache: false
+        source: root.artUrl
+        sourceSize: Qt.size(record.width * 2, record.width * 2)
+        // Its colors are read back from a small copy, which also covers the https covers
+        // Spotify gives; ColorQuantizer itself only opens local files.
+        onStatusChanged: if (status === Image.Ready && win.modelData === Quickshell.screens[0])
+          grabToImage(result => { if (result.saveToFile(root.swatchFile)) root.swatched() }, Qt.size(32, 32))
       }
 
       // MPRIS never announces position, so re-read it, only while it can be seen.

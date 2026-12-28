@@ -1,0 +1,32 @@
+// Run: node model.test.js
+const assert = require("assert"), fs = require("fs"), vm = require("vm")
+const m = vm.createContext({})
+vm.runInContext(fs.readFileSync(__dirname + "/Model.js", "utf8"), m)
+
+assert.equal(m.formatTime(0), "0:00")
+assert.equal(m.formatTime(65.9), "1:05")
+assert.equal(m.formatTime(3725), "1:02:05")
+assert.equal(m.formatTime(undefined), "0:00")
+
+const rgb = (r, g, b) => ({ r, g, b })
+assert.equal(m.vividHue([]), null)
+assert.equal(m.vividHue([rgb(0.5, 0.5, 0.5), rgb(0, 0, 0)]), null)
+const blue = m.vividHue([rgb(0.5, 0.4, 0.4), rgb(0, 0, 1)])
+assert.ok(Math.abs(blue.h - 2 / 3) < 0.001 && blue.s === 1)
+
+const line = f => Array.from({ length: 192 }, (_, i) => Math.round(f(i))).join("   ")
+const tone = hz => {
+  const s = m.createSpectrum()
+  for (let n = 0; n < 4; n++) m.feed(s, line(i => 12000 * Math.sin(2 * Math.PI * hz * (n * 192 + i) / 12000)))
+  return m.levels(s)
+}
+const loudestBand = levels => levels.indexOf(Math.max(...levels))
+assert.equal(tone(1000).length, 16)
+assert.equal(loudestBand(tone(1000)), Math.floor(16 * Math.log(1000 / 45) / Math.log(5500 / 45)))
+// The lowest bands are narrower than the analysis can tell apart, so allow a neighbor.
+assert.ok(loudestBand(tone(80)) <= 3 && loudestBand(tone(4500)) >= 14)
+assert.ok(tone(1000).every(v => v >= 0 && v <= 1))
+const quiet = m.createSpectrum()
+m.feed(quiet, line(() => 0)); m.feed(quiet, "garbage")
+assert.ok(m.levels(quiet).every(v => v === 0))
+console.log("ok")
