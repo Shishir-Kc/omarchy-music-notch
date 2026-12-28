@@ -37,7 +37,8 @@ Item {
   }
 
   // { h, s } of the cover, or null to use the theme's accent.
-  readonly property var dye: artUrl && quantizer.colors.length ? Model.vividHue(quantizer.colors) : null
+  property bool coverFailed: false
+  readonly property var dye: artUrl && !coverFailed && quantizer.colors.length ? Model.vividHue(quantizer.colors) : null
   readonly property string swatchFile: Quickshell.env("XDG_RUNTIME_DIR") + "/music-notch-cover.png"
   function swatched() {
     // Same path every time, so clear it to have it read again.
@@ -427,8 +428,13 @@ Item {
         sourceSize: Qt.size(record.width * 2, record.width * 2)
         // Its colors are read back from a small copy, which also covers the https covers
         // Spotify gives; ColorQuantizer itself only opens local files.
-        onStatusChanged: if (status === Image.Ready && win.modelData === Quickshell.screens[0])
+        onStatusChanged: {
+          if (win.modelData !== Quickshell.screens[0]) return
+          if (status === Image.Error) root.coverFailed = true
+          if (status !== Image.Ready) return
+          root.coverFailed = false
           grabToImage(result => { if (result.saveToFile(root.swatchFile)) root.swatched() }, Qt.size(32, 32))
+        }
       }
 
       // MPRIS never announces position, so re-read it, only while it can be seen.
