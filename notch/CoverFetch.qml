@@ -1,3 +1,4 @@
+import QtQuick
 import Quickshell
 import Quickshell.Io
 import "Model.js" as Model
@@ -17,6 +18,19 @@ Process {
   property string inline: ""
   // Two take turns, so the one being read is never written to.
   readonly property string target: Quickshell.env("XDG_RUNTIME_DIR") + "/music-notch-art-" + count % 2
+
+  readonly property FileView reader: FileView {
+    preload: false
+    blockAllReads: true
+    printErrors: false
+  }
+  // Read from its header before anything decodes it.
+  function drawable() {
+    reader.path = target
+    const fit = Model.drawable(new Uint8Array(reader.data()))
+    reader.path = ""
+    return fit
+  }
 
   onUrlChanged: start()
   onServersChanged: start()
@@ -46,7 +60,7 @@ Process {
     if (stale) {
       stale = false
       Qt.callLater(start)
-    } else if (code === 0) {
+    } else if (code === 0 && drawable()) {
       // The count also has a path that was used before read again.
       file = "file://" + target + "?" + count
       count++

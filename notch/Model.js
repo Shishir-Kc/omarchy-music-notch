@@ -21,17 +21,42 @@ function youtubeThumbnail(url) {
 }
 
 const MAX_COVER = 10 * 1024 * 1024   // bytes
+const MAX_PIXELS = 4096 * 4096
+
+// Where music services keep their covers. A fixed list, so that a cover's address cannot pick a host
+// that resolves into the local network.
+const COVER_SERVERS = [
+  "https://i.scdn.co", "https://mosaic.scdn.co", "https://image-cdn-ak.spotifycdn.com", "https://image-cdn-fa.spotifycdn.com",
+  "https://i.ytimg.com", "https://lh3.googleusercontent.com", "https://resources.tidal.com", "https://is1-ssl.mzstatic.com",
+  "https://cdn-images.dzcdn.net", "https://e-cdns-images.dzcdn.net", "https://i1.sndcdn.com"
+]
 
 // Where to read a cover from: { base64 } for an inline image, { address } for a local file, one of
-// `servers` (such as "http://192.168.1.10:8096") or a public-looking https host (no IP address, port,
-// login or single-label name such as localhost), or null for anything else.
+// COVER_SERVERS or one of the user's own `servers`, or null for anything else.
 function coverSource(url, servers) {
   const inline = /^data:image\/[^,]*;base64,/i.exec(url)
   if (inline) return url.length <= MAX_COVER ? { base64: url.slice(inline[0].length) } : null
-  const server = /^https?:\/\/[^\/]+(?=\/)/.exec(url)
-  if (!(server && servers.includes(server[0])) && !/^(?:file:\/\/\/|https:\/\/(?:[a-z\d-]+\.)+[a-z][a-z\d-]*\/)/i.test(url)) return null
+  const server = /^https?:\/\/[^\/]+(?=\/)/.exec(url)?.[0]
+  if (!url.startsWith("file:///") && !COVER_SERVERS.includes(server) && !servers.includes(server)) return null
   // Some players leave spaces and accents as they are, which curl refuses.
   return { address: url.replace(/[^!-~]+/g, encodeURIComponent) }
+}
+
+// Whether a file's bytes are a PNG or JPEG of a size fit to decode, going by its header alone.
+function drawable(bytes) {
+  const pair = at => bytes[at] * 256 + bytes[at + 1]
+  const fits = (width, height) => width > 0 && height > 0 && width * height <= MAX_PIXELS
+  if ([137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => bytes[i] === byte))
+    return fits(pair(16) * 65536 + pair(18), pair(20) * 65536 + pair(22))
+  if (pair(0) !== 0xffd8) return false
+  // Step over a JPEG's segments to the one with its size.
+  for (let at = 2; bytes[at] === 0xff; at += 2 + pair(at + 2)) {
+    const marker = bytes[at + 1]
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return fits(pair(at + 7), pair(at + 5))
+    // Only tables, application data and comments may come before it, and all of them have a length.
+    if (marker !== 0xc4 && marker < 0xdb || marker === 0xff) return false
+  }
+  return false
 }
 
 // The most prominent vivid hue among `colors` as { h, s }, or null when they are all close to grey.

@@ -1,0 +1,25 @@
+# Rebuilds the shaders from source with the pinned compiler, on a clean machine, and fails unless
+# the result is byte for byte what is committed.
+name: Shaders
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Arch as it was on 2026-12-27, whose signed packages include qt6-shadertools 6.12.1-1.
+      - run: |
+          rm notch/shaders/*.qsb
+          docker run --rm -v "$PWD/notch/shaders:/shaders" \
+            archlinux@sha256:2ae190ae22928877ca9c8c3b6f4843db3462597fea2c376958402e05715f731c sh -ec '
+              echo "Server=https://archive.archlinux.org/repos/2026/12/27/\$repo/os/\$arch" > /etc/pacman.d/mirrorlist
+              # Only what qsb links to (-dd), as its full dependencies pull in graphics drivers.
+              get() { pacman -Sydd --needed --noconfirm qt6-shadertools qt6-base double-conversion fontconfig \
+                freetype2 graphite harfbuzz libb2 libglvnd libpng liburing libx11 libxau libxcb libxdmcp libxkbcommon md4c; }
+              get || get || get   # the archive can stall
+              /shaders/build.sh'
+          sha256sum notch/shaders/*
+          git diff --exit-code
