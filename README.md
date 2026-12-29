@@ -7,6 +7,7 @@ A now-playing notch for the [Omarchy](https://omarchy.org) shell (Quickshell). I
 - Rests as a small bead on the screen edge. Hover over it and the drop falls, spreads, and the cover rolls in as a record.
 - Takes its colors from the cover, and fades to the next one's when the track changes.
 - When a browser sends no cover for a YouTube video, its thumbnail is fetched from `i.ytimg.com`.
+- Loads covers only from local files, inline images and `https` addresses, up to 10 MB, without following redirects. Your own media server can be [allowed too](#covers-from-your-own-server).
 - Glass mode: right-click the notch to make it see-through, with light on its edges.
 - Previous, play/pause, next, and a timeline you can drag or scroll to seek.
 - Reacts to its buttons: skipping makes the liquid slosh and flicks the record, pausing and playing make it bounce.
@@ -38,7 +39,7 @@ Then delete the shortcut and any blur lines below from your Hyprland config, if 
 ## Requirements
 
 - Omarchy 4.6 or later; tested on 4.6.3 with Qt 6.12.
-- `bash`, `parec` (from `libpulse`), and `od` and `stdbuf` (from `coreutils`) for the visualizer. A standard Omarchy install should already have them.
+- `bash`, `parec` (from `libpulse`), and `od` and `stdbuf` (from `coreutils`) for the visualizer; `curl` and `timeout` (from `coreutils`) for covers. A standard Omarchy install should already have them.
 
 ## Shortcut
 
@@ -61,6 +62,16 @@ hl.config({ decoration = { blur = { enabled = true, size = 6, passes = 3 } } })
 o.window(".*", { no_blur = true })
 ```
 
+## Covers from your own server
+
+Covers from `http` addresses, IP addresses and custom ports are refused, as any player could otherwise send the shell to devices on your network. To allow a server such as Jellyfin or Navidrome, add it to the notch's entry under `plugins` in `~/.config/omarchy/shell.json`, with the port and no slash at the end:
+
+```json
+{ "id": "x64_x86.music-notch", "coverServers": ["http://192.168.1.10:8096"] }
+```
+
+Keep any other settings already in the entry. Over `http`, others on the network can see or swap the covers.
+
 ## Memory
 
 Private memory added to a running Omarchy shell, on one 1920x1080 screen:
@@ -74,9 +85,10 @@ Each extra screen adds another window. The first launch after installing uses se
 
 ## Development
 
-- `Service.qml` is the notch, `notch/Model.js` the audio analysis and color picking, `notch/shaders/` the drawing.
+- `Service.qml` is the notch, `notch/Model.js` the audio analysis and color picking, `notch/CoverFetch.qml` the cover download, `notch/shaders/` the drawing.
 - Test: `node notch/model.test.js`
-- After editing a `.frag`, run `notch/shaders/build.sh` (needs `qt6-shadertools`).
+- After editing a `.frag`, run `notch/shaders/build.sh` (needs `qt6-shadertools` 6.12.1, the version it pins).
+- To check that the bundled `.qsb` files come from the `.frag` sources, run `notch/shaders/build.sh && git diff --exit-code notch/shaders/*.qsb` on a clean checkout.
 - The shell caches QML, so run `omarchy-restart-shell` to see an edit.
 
 ## License

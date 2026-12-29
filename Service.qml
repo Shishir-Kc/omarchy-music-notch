@@ -7,6 +7,7 @@ import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "notch"
 import "notch/Model.js" as Model
 
 // Now-playing as a drop of liquid hanging from the screen edge. Its rim is the visualizer, and
@@ -41,6 +42,12 @@ Item {
     artTrack = id
   }
 
+  CoverFetch {
+    id: art
+    url: root.artUrl
+    servers: [].concat(root.settings.coverServers ?? []).join(" ")
+  }
+
   onPlayingChanged: if (playing) lastPlayed = playing
 
   // Drives everything that moves with the music, so a pause winds it all down together.
@@ -54,20 +61,14 @@ Item {
     }
   }
 
-  // { h, s } of the cover, or null to use the theme's accent. Kept until the next cover's is
-  // known, so the colors fade straight from one to the other.
-  property var dye: null
-  readonly property string swatchFile: Quickshell.env("XDG_RUNTIME_DIR") + "/music-notch-cover.png"
-  function swatched() {
-    // Same path every time, so clear it to have it read again.
-    quantizer.source = ""
-    quantizer.source = "file://" + swatchFile
-  }
+  // { h, s } of the cover, or null to use the theme's accent. The quantizer keeps the last cover's
+  // colors until it has the next one's, so they fade straight from one to the other.
+  readonly property var dye: art.file ? Model.vividHue(quantizer.colors) : null
   ColorQuantizer {
     id: quantizer
+    source: art.file
     depth: 4
     rescaleSize: 32
-    onColorsChanged: if (colors.length) root.dye = Model.vividHue(colors)
   }
 
   readonly property real hue: dye ? dye.h : Math.max(0, Commons.Color.accent.hslHue)
@@ -85,10 +86,12 @@ Item {
     id: config
     path: Quickshell.env("HOME") + "/.config/omarchy/shell.json"
   }
-  readonly property bool glassy: Model.setting(config.text, "x64_x86.music-notch", "glass") === true
+  readonly property var settings: Model.settings(config.text, "x64_x86.music-notch")
+  readonly property bool glassy: settings.glass === true
   property real glass: glassy ? 1 : 0
   Behavior on glass { NumberAnimation { duration: Style.duration(500); easing.type: Easing.InOutQuad } }
-  function toggleGlass() { shell?.updateEntryInline("x64_x86.music-notch", { glass: !glassy }) }
+  // The entry is replaced whole, so the other settings go along.
+  function toggleGlass() { shell?.updateEntryInline("x64_x86.music-notch", Object.assign({}, settings, { glass: !glassy })) }
 
   // Omarchy leaves blur off, so it is asked for while there is glass to frost, and only in the
   // running Hyprland. Blur that is already on keeps its own look, and is not turned off after.
@@ -666,13 +669,13 @@ Item {
       Cover { id: coverB }
 
       Connections {
-        target: root
-        function onArtUrlChanged() { win.loadCover() }
+        target: art
+        function onFileChanged() { win.loadCover() }
       }
       Component.onCompleted: loadCover()
 
       function loadCover() {
-        oldCover.source = root.artUrl
+        oldCover.source = art.file
         // An empty or already loaded source never reports back.
         if (oldCover.status !== Image.Loading) turnCover()
       }
@@ -682,11 +685,6 @@ Item {
         oldCover = cover
         cover = next
         blending.restart()
-        if (modelData !== Quickshell.screens[0]) return
-        // Its colors are read back from a small copy, which also covers the https covers
-        // Spotify gives; ColorQuantizer itself only opens local files.
-        if (cover.status !== Image.Ready) root.dye = null
-        else cover.grabToImage(result => { if (result.saveToFile(root.swatchFile)) root.swatched() }, Qt.size(32, 32))
       }
 
       // Drawn by the record's shader. sourceSize only ever shrinks the file to fit.
@@ -697,7 +695,7 @@ Item {
         asynchronous: true
         cache: false
         sourceSize: Qt.size(record.width * 2, record.width * 2)
-        onStatusChanged: if (win.oldCover === image && String(source) === root.artUrl && (status === Image.Ready || status === Image.Error)) win.turnCover()
+        onStatusChanged: if (win.oldCover === image && String(source) === art.file && (status === Image.Ready || status === Image.Error)) win.turnCover()
       }
 
       // MPRIS never announces position, so re-read it, only while it can be seen.

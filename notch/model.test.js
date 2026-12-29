@@ -9,15 +9,30 @@ assert.equal(m.formatTime(3725), "1:02:05")
 assert.equal(m.formatTime(undefined), "0:00")
 
 const config = '{"plugins":[{"id":"a"},{"id":"b","glass":true}]}'
-assert.equal(m.setting(config, "b", "glass"), true)
+assert.equal(m.settings(config, "b").glass, true)
 for (const [text, id] of [[config, "a"], [config, "c"], ["{}", "b"], ["not json", "b"], ["", "b"]])
-  assert.equal(m.setting(text, id, "glass"), undefined)
+  assert.equal(m.settings(text, id).glass, undefined)
 
 const thumb = "https://i.ytimg.com/vi/AXhM9IC5dQU/mqdefault.jpg"
 for (const url of ["https://www.youtube.com/watch?v=AXhM9IC5dQU", "https://music.youtube.com/watch?list=x&v=AXhM9IC5dQU&t=5",
   "https://youtu.be/AXhM9IC5dQU?t=3", "https://www.youtube.com/shorts/AXhM9IC5dQU"]) assert.equal(m.youtubeThumbnail(url), thumb)
 for (const url of ["", "https://example.com/watch?v=AXhM9IC5dQU", "https://www.youtube.com/watch?v=../../x", "file:///a.mp3"])
   assert.equal(m.youtubeThumbnail(url), "")
+
+for (const url of [thumb, "https://i.scdn.co/image/ab67616d", "file:///tmp/a%20b.png"])
+  assert.equal(m.coverSource(url, [""]).address, url)
+assert.equal(m.coverSource("file:///Müsic/a b.png", [""]).address, "file:///M%C3%BCsic/a%20b.png")
+for (const url of ["data:image/png;base64,AAAA", "DATA:image/svg+xml;charset=x;base64,AAAA"]) assert.equal(m.coverSource(url, [""]).base64, "AAAA")
+for (const url of ["", "http://example.com/a.png", "ftp://example.com/a.png", "qrc:/a.png", "/a.png", "file://server/a.png",
+  "https://localhost/a.png", "https://127.0.0.1/a.png", "https://[::1]/a.png", "https://2130706433/a.png",
+  "https://example.com:8080/a.png", "https://example.com@127.0.0.1/a.png", "data:text/html;base64,AAAA",
+  "data:image/png;base64," + "A".repeat(10 * 1024 * 1024)])
+  assert.equal(m.coverSource(url, [""]), null, url.slice(0, 80))
+
+const home = "http://192.168.1.10:8096"
+assert.equal(m.coverSource(home + "/a b.png", ["", home]).address, home + "/a%20b.png")
+for (const url of [home + "0/a.png", home + "@example.com/a.png", home + "?/a.png", home, "https://192.168.1.10:8096/a.png", "http://192.168.1.10/a.png"])
+  assert.equal(m.coverSource(url, ["", home]), null, url)
 
 const rgb = (r, g, b) => ({ r, g, b })
 assert.equal(m.vividHue([]), null)

@@ -5,12 +5,12 @@ function formatTime(seconds) {
   return h ? h + ":" + two(m) + ":" + two(s % 60) : m + ":" + two(s % 60)
 }
 
-// One of a plugin's settings from the text of shell.json.
-function setting(text, id, key) {
+// A plugin's settings from the text of shell.json.
+function settings(text, id) {
   try {
-    return JSON.parse(text).plugins.find(plugin => plugin.id === id)[key]
+    return JSON.parse(text).plugins.find(plugin => plugin.id === id) ?? {}
   } catch (error) {
-    return undefined
+    return {}
   }
 }
 
@@ -18,6 +18,20 @@ function setting(text, id, key) {
 function youtubeThumbnail(url) {
   const id = /^https?:\/\/(?:(?:www|m|music)\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/)([\w-]{11})(?![\w-])/.exec(url)
   return id ? "https://i.ytimg.com/vi/" + id[1] + "/mqdefault.jpg" : ""
+}
+
+const MAX_COVER = 10 * 1024 * 1024   // bytes
+
+// Where to read a cover from: { base64 } for an inline image, { address } for a local file, one of
+// `servers` (such as "http://192.168.1.10:8096") or a public-looking https host (no IP address, port,
+// login or single-label name such as localhost), or null for anything else.
+function coverSource(url, servers) {
+  const inline = /^data:image\/[^,]*;base64,/i.exec(url)
+  if (inline) return url.length <= MAX_COVER ? { base64: url.slice(inline[0].length) } : null
+  const server = /^https?:\/\/[^\/]+(?=\/)/.exec(url)
+  if (!(server && servers.includes(server[0])) && !/^(?:file:\/\/\/|https:\/\/(?:[a-z\d-]+\.)+[a-z][a-z\d-]*\/)/i.test(url)) return null
+  // Some players leave spaces and accents as they are, which curl refuses.
+  return { address: url.replace(/[^!-~]+/g, encodeURIComponent) }
 }
 
 // The most prominent vivid hue among `colors` as { h, s }, or null when they are all close to grey.
